@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#eef4f1">
+  <meta name="description" content="Pilih ciri fisik dan biologis hewan, lalu biarkan model K-Nearest Neighbors menentukan kelompoknya.">
+  <title>Kelompok Hewan, klasifikasi dengan KNN</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b7a62'/%3E%3Ccircle cx='11' cy='12' r='3.2' fill='white'/%3E%3Ccircle cx='21' cy='12' r='3.2' fill='white'/%3E%3Ccircle cx='16' cy='21' r='4.2' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top">Kelompok Hewan</a>
+    <nav aria-label="Navigasi utama">
+      <a href="#klasifikasi">Klasifikasi</a>
+      <a href="#tentang">Tentang model</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero">
+    <h1>Hewan ini termasuk kelompok apa?</h1>
+    <p class="hero-sub">Pilih ciri fisik dan biologisnya. Model mencari hewan yang paling mirip di data latih, lalu menentukan kelompoknya.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#klasifikasi">Mulai klasifikasi</a>
+      <a class="link" href="#tentang">Cara kerjanya</a>
+    </div>
+    <ul class="legend" aria-label="Tujuh kelompok hewan">
+      {% for kode, nama in kelompok.items() %}
+      <li class="tag" data-kode="{{ kode }}">{{ nama }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="workspace-section" id="klasifikasi" aria-labelledby="judul-klasifikasi">
+    <h2 id="judul-klasifikasi" class="section-title">Klasifikasi</h2>
+
+    <div class="workspace">
+
+      <form id="form" class="sheet" novalidate>
+
+        <div class="presets">
+          <p class="presets-title" id="presets-label">Mulai dari contoh</p>
+          <div class="chips" role="group" aria-labelledby="presets-label">
+            {% for c in contoh %}
+            <button type="button" class="chip" data-kode="{{ c.kode }}" data-preset="{{ loop.index0 }}">{{ c.nama }}</button>
+            {% endfor %}
+          </div>
+        </div>
+
+        {% for g in grup %}
+        <fieldset class="group">
+          <legend>{{ g.judul }}</legend>
+          <ul class="list">
+            {% for kunci, judul, hint in g.fitur %}
+            <li class="row">
+              <label class="row-text" for="f-{{ kunci }}">
+                <span class="row-title">{{ judul }}</span>
+                <span class="row-hint">{{ hint }}</span>
+              </label>
+              <span class="switch">
+                <input type="checkbox" id="f-{{ kunci }}" name="{{ kunci }}" role="switch">
+                <span class="track" aria-hidden="true"></span>
+              </span>
+            </li>
+            {% endfor %}
+            {% if g.legs %}
+            <li class="row row-legs">
+              <div class="row-text">
+                <span class="row-title" id="legs-label">Jumlah kaki</span>
+                <span class="row-hint">Termasuk kaki yang dipakai sebagai lengan</span>
+              </div>
+              <div class="segmented" role="radiogroup" aria-labelledby="legs-label">
+                {% for v in kaki %}
+                <label>
+                  <input type="radio" name="legs" value="{{ v }}" {% if v == 0 %}checked{% endif %}>
+                  <span>{{ v }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </li>
+            {% endif %}
+          </ul>
+        </fieldset>
+        {% endfor %}
+
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-text" id="reset">Atur ulang</button>
+          <button type="submit" class="btn btn-primary" id="submit">Klasifikasikan</button>
+        </div>
+      </form>
+
+      <aside class="result" id="result" data-state="empty" aria-live="polite" tabindex="-1">
+
+        <div class="result-pane" data-pane="empty">
+          <p class="result-empty-title">Belum ada hasil</p>
+          <p class="result-empty-text">Atur ciri hewan di sebelah kiri atau pilih salah satu contoh, lalu tekan Klasifikasikan.</p>
+        </div>
+
+        <div class="result-pane" data-pane="loading" hidden>
+          <p class="result-empty-title">Mencari tetangga terdekat</p>
+          <div class="bar" aria-hidden="true"><span></span></div>
+        </div>
+
+        <div class="result-pane" data-pane="error" hidden>
+          <p class="result-empty-title">Klasifikasi gagal</p>
+          <p class="result-empty-text" id="error-text">Server tidak merespons. Periksa koneksi, lalu coba lagi.</p>
+        </div>
+
+        <div class="result-pane" data-pane="done" hidden>
+          <p class="result-lead">Diprediksi sebagai</p>
+          <h3 class="result-name" id="result-name"></h3>
+          <p class="result-desc" id="result-desc"></p>
+
+          <h4 class="neighbors-title">Hewan paling mirip di data latih</h4>
+          <ol class="neighbors" id="neighbors"></ol>
+          <p class="result-vote" id="result-vote"></p>
+        </div>
+
+      </aside>
+    </div>
+  </section>
+
+  <section class="about" id="tentang" aria-labelledby="judul-tentang">
+    <div class="about-inner">
+      <h2 id="judul-tentang" class="section-title">Tentang model</h2>
+      <p class="about-lead">Aplikasi ini membandingkan hewan yang kamu deskripsikan dengan {{ n_train }} hewan di data latih. {{ k }} hewan yang paling mirip memberi suara, dan kelompok dengan suara terbanyak menjadi hasilnya.</p>
+
+      <ul class="list about-list">
+        <li class="row"><span class="row-title">Algoritma</span><span class="row-value">K-Nearest Neighbors, K = {{ k }}</span></li>
+        <li class="row"><span class="row-title">Ukuran kemiripan</span><span class="row-value">Jarak Euclidean</span></li>
+        <li class="row"><span class="row-title">Pra-pemrosesan</span><span class="row-value">StandardScaler</span></li>
+        <li class="row"><span class="row-title">Data</span><span class="row-value">{{ n_total }} hewan, 16 ciri, 7 kelompok</span></li>
+        <li class="row"><span class="row-title">Sumber data</span><span class="row-value">Zoo Animal Classification, UCI</span></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <p>Tugas Akhir 10, Pembelajaran Mesin. Implementasi Algoritma K-Nearest Neighbors untuk klasifikasi kelompok hewan berdasarkan karakteristik fisik dan biologis.</p>
+</footer>
+
+<script type="application/json" id="presets-data">{{ contoh|tojson }}</script>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
